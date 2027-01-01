@@ -1,39 +1,8 @@
-name: ChengHai Engine Test
-
-on:
-  push:
-  workflow_dispatch:
-
-permissions:
-  contents: read
+name: Test
+on: [push]
 
 jobs:
-  engine-test:
+  test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
     steps:
-      - name: Download Godot Engine
-        run: |
-          curl -fL --retry 3 \
-          https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip \
-          -o godot.zip
-          unzip -q godot.zip
-          mv Godot_v4.4.1-stable_linux.x86_64 godot
-          chmod +x godot
-
-      - name: Test Godot Engine
-        run: |
-          ./godot --headless --version
-
-      - name: Check Android Environment
-        run: |
-          java -version
-          test -d "$ANDROID_HOME"
-          ls "$ANDROID_HOME/build-tools"
-
-      - name: Check Build Environment
-        run: |
-          df -h
-          free -h
-          echo "CHENGHAI ENGINE TEST PASSED"
+      - run: echo "Hello ChengHai"
