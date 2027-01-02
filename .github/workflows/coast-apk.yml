@@ -1,0 +1,121 @@
+name: Coast APK
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/coast-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Install Godot and Android debug template
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          curl -fL --retry 3 "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o engine.zip
+          unzip -q engine.zip
+          mv Godot_v4.4.1-stable_linux.x86_64 godot
+          chmod +x godot
+          curl -fL --retry 3 "$base/Godot_v4.4.1-stable_export_templates.tpz" -o templates.zip
+          dest="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p "$dest" game
+          unzip -jo templates.zip 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$dest"
+          ./godot --headless --version
+      - name: Create native 3D test scene
+        working-directory: game
+        run: |
+          cat > project.godot <<'END'
+          config_version=5
+          [application]
+          config/name="Coast Test"
+          run/main_scene="res://main.tscn"
+          run/max_fps=30
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          renderer/rendering_method.mobile="gl_compatibility"
+          environment/defaults/default_clear_color=Color(0.43,0.77,0.96,1)
+          END
+          cat > main.tscn <<'END'
+          [gd_scene load_steps=2 format=3]
+          [ext_resource type="Script" path="res://main.gd" id="1"]
+          [node name="Coast" type="Node3D"]
+          script = ExtResource("1")
+          END
+          cat > main.gd <<'END'
+          extends Node3D
+          var ball := RigidBody3D.new()
+          var ticks := 0
+          func block(pos: Vector3, size: Vector3, tint: Color, moving=false):
+              var body: PhysicsBody3D = ball if moving else StaticBody3D.new()
+              add_child(body)
+              body.position = pos
+              var hit := CollisionShape3D.new()
+              var shape := BoxShape3D.new()
+              shape.size = size
+              hit.shape = shape
+              body.add_child(hit)
+              var obj := MeshInstance3D.new()
+              var mesh := BoxMesh.new()
+              mesh.size = size
+              obj.mesh = mesh
+              var mat := StandardMaterial3D.new()
+              mat.albedo_color = tint
+              obj.material_override = mat
+              body.add_child(obj)
+          func _ready():
+              var cam := Camera3D.new()
+              add_child(cam)
+              cam.position = Vector3(4,3.6,7)
+              cam.look_at(Vector3(0,1,0))
+              var sun := DirectionalLight3D.new()
+              add_child(sun)
+              sun.rotation_degrees = Vector3(-55,28,0)
+              sun.shadow_enabled = true
+              block(Vector3(0,-0.65,0),Vector3(180,0.2,180),Color('168bac'))
+              block(Vector3(0,-0.15,0),Vector3(6,0.3,4),Color('edd4a3'))
+              block(Vector3(0,3,0),Vector3.ONE,Color('ff652c'),true)
+              var label := Label.new()
+              label.text = 'CHENGHAI   /   01     TAP TO JUMP'
+              label.position = Vector2(48,36)
+              label.add_theme_font_size_override('font_size',32)
+              add_child(label)
+          func _input(event):
+              if event is InputEventScreenTouch and event.pressed:
+                  ball.sleeping = false
+                  ball.linear_velocity = Vector3.UP * 6.0
+          func _physics_process(_dt):
+              if DisplayServer.get_name() != 'headless':
+                  return
+              ticks += 1
+              if ticks == 150:
+                  var ok := absf(ball.position.y - 0.5) < 0.08
+                  print('Physics check: ',ok,' height: ',ball.position.y)
+                  get_tree().quit(0 if ok else 1)
+          END
+          timeout 35 ../godot --headless --fixed-fps 60
+      - name: Export and verify signed APK
+        working-directory: game
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdk="$ANDROID_HOME"
+          tools=$(find "$sdk/build-tools" -name apksigner | sort -V | tail -1)
+          test -x "$tools"
+          key="$RUNNER_TEMP/debug.keystore"
+          keytool -genkeypair -keystore "$key" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
+          cfg="$HOME/.config/godot"
+          mkdir -p "$cfg"
+          cat > "$cfg/editor_settings-4.4.tres" <<END
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$sdk"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$key"
+          export/android/de
+          retention-days: 7
