@@ -117,5 +117,33 @@ jobs:
           export/android/android_sdk_path = "$sdk"
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/debug_keystore = "$key"
-          export/android/de
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          END
+          cat > export_presets.cfg <<END
+          [preset.0]
+          name="Android"
+          platform="Android"
+          runnable=true
+          export_filter="all_resources"
+          [preset.0.options]
+          gradle_build/use_gradle_build=false
+          architectures/armeabi-v7a=false
+          architectures/arm64-v8a=true
+          architectures/x86=false
+          architectures/x86_64=false
+          package/unique_name="org.chenghai.coasttest"
+          package/signed=true
+          keystore/debug="$key"
+          keystore/debug_user="androiddebugkey"
+          keystore/debug_password="android"
+          END
+          ../godot --headless --import
+          ../godot --headless --export-debug Android "$GITHUB_WORKSPACE/Coast.apk"
+          "$tools" verify --verbose ../Coast.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Coast-Android
+          path: Coast.apk
+          if-no-files-found: error
           retention-days: 7
